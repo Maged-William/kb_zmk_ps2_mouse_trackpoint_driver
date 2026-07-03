@@ -37,4 +37,8 @@ config ZMK_INPUT_MOUSE_PS2_REPORT_INTERVAL_MIN
       Default minimum report interval in milliseconds.
       Slow down input reporting for hid queue over the air.
 
+config ZMK_INPUT_MOUSE_PS2_STREAM_ONLY
+    bool "Stream-only mode. Skips all PS/2 init handshakes (no 0xF4, 0xFF, 0xAA, ACK waiting). For obscure ICs that stream motion packets immediately on power-up and reject all host commands."
+	default n
+
 endif # ZMK_INPUT_MOUSE_PS2

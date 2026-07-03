@@ -317,7 +317,9 @@ void zmk_mouse_ps2_activity_abort_cmd(const struct device *dev, char *reason) {
     LOG_ERR("PS/2 Mouse cmd buffer is out of aligment. Requesting resend: %s", reason);
 
     data->packet_idx = 0;
+#if !IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_STREAM_ONLY)
     ps2_write(ps2_device, MOUSE_PS2_CMD_RESEND[0]);
+#endif
 
     zmk_mouse_ps2_activity_reset_packet_buffer(dev);
 }
@@ -409,6 +411,12 @@ void zmk_mouse_ps2_activity_process_cmd(const struct device *dev,
 #endif
 
     zmk_mouse_ps2_activity_move_mouse(data->dev, packet.mov_x, packet.mov_y);
+
+#if IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_STREAM_ONLY)
+    data->prev_packet = packet;
+    return;
+#endif
+
     zmk_mouse_ps2_activity_click_buttons(data->dev, packet.button_l, packet.button_m, packet.button_r);
 
     data->prev_packet = packet;
@@ -1713,6 +1721,27 @@ static void zmk_mouse_ps2_init_thread(int dev_ptr, int unused) {
     struct zmk_mouse_ps2_data *data = dev->data;
     const struct zmk_mouse_ps2_config *config = dev->config;
 
+#if IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_STREAM_ONLY)
+
+    LOG_INF("Stream-only mode: skipping init handshake (no ACK/0xAA/0xF4)");
+    LOG_INF("Enabling PS/2 callback directly (device already streaming)...");
+
+    ps2_config(config->ps2_device, data->activity_callback);
+    err = ps2_enable_callback(config->ps2_device);
+    if (err) {
+        LOG_ERR("Could not enable ps2 callback: %d", err);
+        return;
+    }
+    data->activity_reporting_on = true;
+
+    LOG_INF("Stream-only mode: PS/2 callback enabled, listening for motion packets");
+
+    k_work_init_delayable(&data->packet_buffer_timeout, zmk_mouse_ps2_activity_packet_timout);
+
+    return;
+
+#else
+
     zmk_mouse_ps2_init_power_on_reset(dev);
 
     LOG_INF("Waiting for mouse to connect...");
@@ -1821,6 +1850,7 @@ static void zmk_mouse_ps2_init_thread(int dev_ptr, int unused) {
     k_work_init_delayable(&data->packet_buffer_timeout, zmk_mouse_ps2_activity_packet_timout);
 
     return;
+#endif /* IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_STREAM_ONLY) */
 }
 
 // Power-On-Reset for trackpoints (and possibly other devices).
