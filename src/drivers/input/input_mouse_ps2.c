@@ -398,7 +398,7 @@ void zmk_mouse_ps2_activity_process_cmd(const struct device *dev,
     // a mistransmission or misalignment.
     // But we only do this check if there was prior movement that wasn't
     // reset in `zmk_mouse_ps2_activity_packet_timout`.
-    if ((packet.mov_x != 0 && packet.mov_y != 0) && (x_delta > 150 || y_delta > 150)) {
+    if ((packet.mov_x != 0 && packet.mov_y != 0) && (x_delta > 80 || y_delta > 80)) {
         LOG_WRN("Detected malformed packet with "
                 "(mov_x=%d, mov_y=%d, o_x=%d, o_y=%d, scroll=%d, "
                 "b_l=%d, b_m=%d, b_r=%d) and ("
