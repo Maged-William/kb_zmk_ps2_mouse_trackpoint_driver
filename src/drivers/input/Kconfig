@@ -28,7 +28,7 @@ config ZMK_INPUT_MOUSE_PS2_ENABLE_UROB_COMPAT
 
 config ZMK_INPUT_MOUSE_PS2_ENABLE_ERROR_MITIGATION
     bool "Tries to mitigate transmission errors. Only useful when using a PS2 driver that is prone to miscommunication like the GPIO bitbanging driver."
-	default n
+	default y
 
 config ZMK_INPUT_MOUSE_PS2_REPORT_INTERVAL_MIN
     int "Minimum report rate. Use to avoid bluetooth queue overflow."

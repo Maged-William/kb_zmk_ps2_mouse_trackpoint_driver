@@ -60,11 +60,11 @@ LOG_MODULE_REGISTER(ps2_gpio);
  * PS/2 Timings
  */
 
-// PS2 uses a frequency between 10 kHz and 16.7 kHz. So clocks should arrive
-// within 60-100us. Increased to 300us to tolerate nRF52840 GPIO interrupt
-// latency under BLE/USB/kscan load with a continuously-streaming trackpoint.
+// Real trackpoint clock measured at ~2 kHz (~497us/bit) via Arduino logic
+// analyzer — not the 10-16.7kHz PS/2 spec. Max bumped from 300 to 800us to
+// cover the real bit period with headroom, eliminating false timeout aborts.
 #define PS2_GPIO_TIMING_SCL_CYCLE_MIN 60
-#define PS2_GPIO_TIMING_SCL_CYCLE_MAX 300
+#define PS2_GPIO_TIMING_SCL_CYCLE_MAX 800
 
 // The minimum time needed to inhibit clock to start a write
 // is 100us, but we triple it just in case.
@@ -182,7 +182,6 @@ struct ps2_gpio_data {
     uint8_t cur_read_byte;
     int cur_read_pos;
     int cur_read_try;
-    bool cur_read_seeking;
     uint32_t last_read_cycle_cnt;
     struct k_work_delayable read_scl_timout;
 
@@ -222,8 +221,6 @@ static struct ps2_gpio_data ps2_gpio_data = {
     .cur_read_byte = 0x0,
     .cur_read_pos = 0,
     .cur_read_try = 0,
-    .cur_read_seeking = false,
-
     .cur_write_byte = 0x0,
     .cur_write_pos = 0,
     .cur_write_status = PS2_GPIO_WRITE_STATUS_INACTIVE,
@@ -613,18 +610,19 @@ void ps2_gpio_read_interrupt_handler() {
 
     data->last_read_cycle_cnt = cur_read_cycle_cnt;
 
-    if (data->cur_read_seeking) {
-        if (ps2_gpio_get_sda() == 0) {
-            data->cur_read_seeking = false;
-            k_work_cancel_delayable(&data->read_scl_timout);
-        } else {
-            return;
-        }
-    }
-
     if (data->cur_read_pos > 0) {
         uint32_t prev_cycle_delta_us =
             k_cyc_to_us_floor32(cur_read_cycle_cnt - last_read_cycle_cnt);
+
+        // Delta-histogram logging (Exp06): log min/max/avg every 2000 edges
+        static uint32_t delta_min = UINT32_MAX, delta_max = 0, delta_sum = 0, delta_count = 0;
+        delta_min = MIN(delta_min, prev_cycle_delta_us);
+        delta_max = MAX(delta_max, prev_cycle_delta_us);
+        delta_sum += prev_cycle_delta_us;
+        if (++delta_count >= 2000) {
+            LOG_INF("delta us: min=%u max=%u avg=%u", delta_min, delta_max, delta_sum / delta_count);
+            delta_min = UINT32_MAX; delta_max = 0; delta_sum = 0; delta_count = 0;
+        }
 
         if (prev_cycle_delta_us > PS2_GPIO_TIMING_SCL_CYCLE_MAX) {
             ps2_gpio_read_abort(true, "missed interrupt");
@@ -701,11 +699,6 @@ void ps2_gpio_read_scl_timeout(struct k_work *item) {
     struct k_work_delayable *d_work = k_work_delayable_from_work(item);
     struct ps2_gpio_data *data = CONTAINER_OF(d_work, struct ps2_gpio_data, read_scl_timout);
 
-    if (data->cur_read_seeking) {
-        data->cur_read_seeking = false;
-        return;
-    }
-
     LOG_PS2_INT("Read SCL timeout", NULL);
 
     // We don't request a resend if the timeout happens in the early
@@ -736,9 +729,6 @@ void ps2_gpio_read_abort(bool should_resend, char *reason) {
     ps2_gpio_read_finish();
 
     k_work_cancel_delayable(&data->read_scl_timout);
-
-    data->cur_read_seeking = true;
-    k_work_schedule(&data->read_scl_timout, K_MSEC(5));
 
 #if IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_STREAM_ONLY)
     data->cur_read_try = 0;
@@ -813,7 +803,6 @@ void ps2_gpio_read_finish() {
 
     data->cur_read_pos = PS2_GPIO_POS_START;
     data->cur_read_byte = 0x0;
-    data->cur_read_seeking = false;
 
     k_work_cancel_delayable(&data->read_scl_timout);
 }
@@ -1173,7 +1162,6 @@ void ps2_gpio_write_finish(bool successful, char *descr) {
     data->cur_read_pos = PS2_GPIO_POS_START;
     data->cur_write_pos = PS2_GPIO_POS_START;
     data->cur_write_byte = 0x0;
-    data->cur_read_seeking = false;
 
     // Give back control over data and clock line if we still hold on to it
     ps2_gpio_configure_pin_sda_input();
