@@ -17,7 +17,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #include <zmk/endpoints.h>
 #include <zmk/keymap.h>
-#include <zmk/mouse/types.h>
+#include <zmk/pointing.h>
 #include <zmk/hid.h>
 
 #ifndef ZMK_MOUSE_HID_NUM_BUTTONS
@@ -236,7 +236,7 @@ static void input_handler_ps2(const struct input_listener_ps2_config *config,
             }
         }
 
-        zmk_endpoints_send_mouse_report();
+        zmk_endpoint_send_mouse_report();
         zmk_hid_mouse_scroll_set(0, 0);
         zmk_hid_mouse_movement_set(0, 0);
 
@@ -285,7 +285,7 @@ void zmk_input_listener_ps2_layer_toggle_activate_layer(struct k_work *item) {
 
 #else
 
-        zmk_keymap_layer_activate(config->layer_toggle);
+        zmk_keymap_layer_activate(config->layer_toggle, false);
 
 #endif /* IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_ENABLE_UROB_COMPAT) */
 
@@ -306,7 +306,7 @@ void zmk_input_listener_ps2_layer_toggle_deactivate_layer(struct k_work *item) {
     LOG_INF("Deactivating layer %d due to mouse activity...", config->layer_toggle);
 
     if (zmk_keymap_layer_active(config->layer_toggle)) {
-        zmk_keymap_layer_deactivate(config->layer_toggle);
+        zmk_keymap_layer_deactivate(config->layer_toggle, false);
     }
 
     data->layer_toggle_layer_enabled = false;
