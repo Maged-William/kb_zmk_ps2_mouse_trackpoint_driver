@@ -212,6 +212,7 @@ static void input_handler_ps2(const struct input_listener_ps2_config *config,
     }
 
     if (evt->sync) {
+#if !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
         if (data->mouse.wheel_data.mode == INPUT_LISTENER_XY_DATA_MODE_REL) {
             zmk_hid_mouse_scroll_set(data->mouse.wheel_data.x, data->mouse.wheel_data.y);
         }
@@ -239,6 +240,7 @@ static void input_handler_ps2(const struct input_listener_ps2_config *config,
         zmk_endpoint_send_mouse_report();
         zmk_hid_mouse_scroll_set(0, 0);
         zmk_hid_mouse_movement_set(0, 0);
+#endif
 
         clear_xy_data(&data->mouse.data);
         clear_xy_data(&data->mouse.wheel_data);
@@ -279,17 +281,10 @@ void zmk_input_listener_ps2_layer_toggle_activate_layer(struct k_work *item) {
     if (last_mv_within_ms <= config->layer_toggle_timeout_ms * 0.1) {
         LOG_INF("Activating layer %d due to mouse activity...", config->layer_toggle);
 
-#if IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_ENABLE_UROB_COMPAT)
-
+#if !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
         zmk_keymap_layer_activate(config->layer_toggle, false);
-
-#else
-
-        zmk_keymap_layer_activate(config->layer_toggle, false);
-
-#endif /* IS_ENABLED(CONFIG_ZMK_INPUT_MOUSE_PS2_ENABLE_UROB_COMPAT) */
-
         data->layer_toggle_layer_enabled = true;
+#endif
     } else {
         LOG_INF("Not activating mouse layer %d, because last mouse activity was %lldms ago",
                 config->layer_toggle, last_mv_within_ms);
@@ -305,11 +300,13 @@ void zmk_input_listener_ps2_layer_toggle_deactivate_layer(struct k_work *item) {
 
     LOG_INF("Deactivating layer %d due to mouse activity...", config->layer_toggle);
 
+#if !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
     if (zmk_keymap_layer_active(config->layer_toggle)) {
         zmk_keymap_layer_deactivate(config->layer_toggle, false);
     }
 
     data->layer_toggle_layer_enabled = false;
+#endif
 }
 
 static int zmk_input_listener_ps2_layer_toggle_init(const struct input_listener_ps2_config *config,
